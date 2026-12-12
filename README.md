@@ -147,5 +147,3 @@ These are ideas for future work and are not currently implemented.
 ## Author
 
 Created by Vinit.
-
-Update this section with your preferred name and profile links before publishing the repository.
