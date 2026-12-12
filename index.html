@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Converter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      background-color: #f4f5f7;
+      /* Overlay on top of the image keeps it from looking too busy; remove the first line to show the image as is */
+      background-image:
+        linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.25)),
+        url("/static/bg.png");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      color: #1f2937;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 480px;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 36px 32px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 26px;
+      font-weight: 600;
+      margin-bottom: 28px;
+      letter-spacing: -0.3px;
+    }
+
+    /* Upload box */
+    .dropzone {
+      display: block;
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 32px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: #fafafa;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone:hover,
+    .dropzone.dragover { border-color: #475569; background: #f1f5f9; }
+    .dropzone .icon { font-size: 28px; margin-bottom: 8px; color: #64748b; }
+    .dropzone .hint { font-size: 14px; color: #64748b; }
+    .dropzone .file-name { margin-top: 10px; font-weight: 600; color: #1f2937; word-break: break-all; }
+    .dropzone input { display: none; }
+
+    /* Buttons */
+    .btn {
+      display: block;
+      width: 100%;
+      margin-top: 20px;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      background: #1f2937;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      transition: background 0.2s;
+    }
+    .btn:hover:not(:disabled) { background: #374151; }
+    .btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+    .link-btn {
+      display: block;
+      margin: 16px auto 0;
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 14px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .link-btn:hover { color: #1f2937; }
+
+    .error { margin-top: 14px; font-size: 14px; color: #b91c1c; text-align: center; }
+
+    /* Result */
+    .result {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: #fafafa;
+    }
+    .result .pdf-badge {
+      flex-shrink: 0;
+      width: 44px; height: 52px;
+      border-radius: 6px;
+      background: #1f2937;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .result .name { font-weight: 600; word-break: break-all; }
+    .result .sub { font-size: 13px; color: #64748b; margin-top: 2px; }
+
+    .done-title { text-align: center; margin-bottom: 16px; font-size: 15px; color: #475569; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>PDF Converter</h1>
+
+    <!-- Step 1: upload + convert -->
+    <section id="uploadView">
+      <label class="dropzone" id="dropzone">
+        <div class="icon">&#8679;</div>
+        <div class="hint">Click to upload or drag &amp; drop a file here</div>
+        <div class="file-name" id="fileName"></div>
+        <input type="file" id="fileInput" aria-label="Choose a file to convert">
+      </label>
+
+      <button class="btn" id="convertBtn" disabled>Convert</button>
+      <div class="error hidden" id="errorMsg"></div>
+    </section>
+
+    <!-- Step 2: converted file -->
+    <section id="resultView" class="hidden">
+      <p class="done-title">Your file is ready</p>
+      <div class="result">
+        <div class="pdf-badge">PDF</div>
+        <div>
+          <div class="name" id="resultName"></div>
+          <div class="sub" id="resultSize"></div>
+        </div>
+      </div>
+      <a class="btn" id="downloadBtn" href="#">Download</a>
+      <button class="link-btn" id="resetBtn">Convert another file</button>
+    </section>
+  </main>
+
+  <script>
+    const uploadView  = document.getElementById("uploadView");
+    const resultView  = document.getElementById("resultView");
+    const dropzone    = document.getElementById("dropzone");
+    const fileInput   = document.getElementById("fileInput");
+    const fileNameEl  = document.getElementById("fileName");
+    const convertBtn  = document.getElementById("convertBtn");
+    const errorMsg    = document.getElementById("errorMsg");
+    const resultName  = document.getElementById("resultName");
+    const resultSize  = document.getElementById("resultSize");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const resetBtn    = document.getElementById("resetBtn");
+
+    let selectedFile = null;
+    let pdfUrl = null;
+
+    function setFile(file) {
+      selectedFile = file;
+      fileNameEl.textContent = file ? file.name : "";
+      convertBtn.disabled = !file;
+      errorMsg.classList.add("hidden");
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0] || null));
+
+    // Drag & drop
+    ["dragenter", "dragover"].forEach(evt =>
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add("dragover"); })
+    );
+    ["dragleave", "drop"].forEach(evt =>
+      dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove("dragover"); })
+    );
+    dropzone.addEventListener("drop", e => {
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    // Convert: sends the file to the Python backend and gets a PDF back
+    convertBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      convertBtn.disabled = true;
+      convertBtn.textContent = "Converting...";
+      errorMsg.classList.add("hidden");
+
+      try {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        const response = await fetch("/convert", { method: "POST", body: formData });
+        if (!response.ok) throw new Error(await response.text() || "Conversion failed.");
+
+        const blob = await response.blob();
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+        pdfUrl = URL.createObjectURL(blob);
+
+        const pdfName = selectedFile.name.replace(/\.[^/.]+$/, "") + ".pdf";
+        resultName.textContent = pdfName;
+        resultSize.textContent = formatSize(blob.size);
+        downloadBtn.href = pdfUrl;
+        downloadBtn.download = pdfName;
+
+        // Upload part goes away, result shows up
+        uploadView.classList.add("hidden");
+        resultView.classList.remove("hidden");
+      } catch (err) {
+        errorMsg.textContent = err.message;
+        errorMsg.classList.remove("hidden");
+      } finally {
+        convertBtn.textContent = "Convert";
+        convertBtn.disabled = !selectedFile;
+      }
+    });
+
+    // Start over
+    resetBtn.addEventListener("click", () => {
+      fileInput.value = "";
+      setFile(null);
+      resultView.classList.add("hidden");
+      uploadView.classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>
